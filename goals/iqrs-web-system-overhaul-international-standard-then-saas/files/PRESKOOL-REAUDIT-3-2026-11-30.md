@@ -502,3 +502,31 @@ deciding evidence, verbatim from the verdict files
 | x-err404 | admin/ra2-no-such-page | RESEMBLES | RESEMBLES | The rendered 404 is the vendor error page itself: identical Oops!/404 illustration, 'Oops, something went wrong' heading, identical body copy and blue Back to Dashboard button, with only the school crest/name and copyright substituted for the PreSkool branding. |
 | x-student-edit-3699 | student/edit/3699 | SHELL-ONLY | SHELL-ONLY | The page renders as a vendor-styled multi-section edit form following the vendor's section order (Personal, Parent Guardian, Address, Transport, Hostel, Previous School, Miscellaneous) with Save controls, but the record itself is the fixture 'TEST Fixture W0' and the Fees Details and Fees Discount Details sections are dominated by ZZ-ARCHIVED and W2A Script fixture rows presented as the assigned lists, which caps the verdict under the fixture rule. |
 | x-teacher-dashboard | admin/admin/teacher_dashboard | SHELL-ONLY | SHELL-ONLY | The direct teacher-dashboard door renders the same vendor-frame composition as dash-te (hero, four stat tiles, timetable, announcements, My Classes, homework, leave, exams, events) with honest empty states, but the vendor's stat-tile grid, AI Teaching Insights, Class Performance, Assignments, Attendance Center and Parent Communication blocks are missing and the announcements shown are DEMO fixtures. |
+## Addendum (2026-11-30) — the four carried portal verdicts are now RA3-fresh
+
+The capture debt named in §1 is **closed**. The four portal surfaces were
+re-captured authenticated (disposable LEGACY-1 v2 portal clone of fixture
+user 7397, login verified, host-side probe confirming all four URLs serve
+their own pages, captures taken immediately with the fresh session; the
+corrupt sign-in PNGs are preserved in the evidence set as
+`*.corrupt-b0e48071`). Each surface was judged whole-page against its
+vendor pair under the unchanged rubric; the superseding verdict lines are
+in `hidden_files/preskool/reaudit3-2026-11-30/work/batches/rb25-portal-recapture-verdicts.jsonl`
+(latest line per surface wins; tally re-run reconciles 312/312).
+
+| Surface | Carried (RA2) | **Fresh RA3** | Ground |
+|---|---|---|---|
+| `user/privacy` | DOES-NOT-RESEMBLE | **DOES-NOT-RESEMBLE** | Renders correctly and functionally in the legacy portal frame (request form, requests register, consents table) — composition unrelated to the vendor GDPR pair; no vendor frame |
+| `user/digitalid` | DOES-NOT-RESEMBLE | **DOES-NOT-RESEMBLE** | The FC-17 card renders its honest empty state in the legacy portal frame as a single bare card; none of the vendor pair's stat strip / Card Preview / Issued Cards composition |
+| `user/rewards` | SHELL-ONLY | **SHELL-ONLY** | Portal frame with three governed stat tiles (Points Balance 0 · Level Starter · Achievements 0) and honest empty states; the vendor Leaderboard / Badges composition is not reproduced |
+| `user/tickets` | SHELL-ONLY | **SHELL-ONLY** | Portal frame with Raise a Ticket, two governed stat tiles and status chips over an honest empty state; the vendor SLA stat cards, ticket-card list and Categories/Agents rails are absent |
+
+**Headline counts do not change:** RESEMBLES **8** · SHELL-ONLY **298** ·
+DOES-NOT-RESEMBLE **6** · PENDING **0** — all 312 verdicts are now
+RA3-fresh; no verdict in this audit rests on a carried capture any more.
+None of the four is an error render. Re-capture reconciliation: the clone
+was torn down behind its identity guard and the read-only census after
+the lane equals the census before it on every line (students 1732 ·
+staff 127 · users 3228 · deposits 1654 · masters 2711 · sidebar 302 ·
+AFM 2711 | 997,461,000 | 18,385,000 | 126,350,000 | 0 | 852,726,000 paisa ·
+student 2080 intact).
