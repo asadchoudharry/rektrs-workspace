@@ -2,11 +2,10 @@
 
 **Product:** Operqon ERP SaaS (multi-tenant small-business ERP)
 **Owner:** Rektrs (Private) Limited — Founder & CEO: Asad Ahmad
-**Document version:** 1.0 — 5 December 2026
-**Status snapshot:** Live and in active build-out. Platform ~95% complete · Backend ERP ~82% · Overall build ~73% · Everything built + verified is deployed live to all tenants in the same cycle.
+**Document version:** 1.1 — 5 December 2026 (v1.1: production-hardening restructure per owner audit — execution content moved to `CHANGELOG.md` + `SPRINT-BOARD.md`; this PRD carries requirements, architecture, business rules, edge cases and NFRs only, and stays evergreen)
 **Live estate:** `operqon.cloud` (apex + customer portal) · `control.operqon.cloud` (operator console) · `login.rektrs.com` (Keycloak SSO) · tenant sites on `*.operqon.cloud` · VPS srv2107420 (Hostinger, Jakarta)
 **Repo:** `s22benlg1m01140-sudo/operqon-core`, release branch `release/operqon-provider-r2`
-**Live image:** tenant image `operqon/erpnext-tenant:v16.53.0-oc85` (oc86 batch merged + gated, deploy in flight)
+**Companion documents:** `CHANGELOG.md` (delivered work + evidence) · `SPRINT-BOARD.md` (the execution queue) · `OPERQON-DESIGN-SYSTEM-2026-12-05.md` (ODS v1) · live build log `hidden_files/loop/LOOP-STATE.md`
 
 ---
 
@@ -61,8 +60,8 @@ Pakistan first (PKR pricing, FBR integration option, JazzCash/Easypaisa/PayFast/
 2. **Integration standard (every integration, no exceptions).** Ships as a complete module built to the authority's full current specification; **self-service activation** by the tenant; **validate-or-error** — credentials are checked for real at activation, wrong credentials produce a clear error, never a silent half-active state; Operqon keeps the module spec-current as the authority changes its rules.
 3. **Modular thin core + Store.** The core stays thin. Capabilities are apps/integrations the tenant activates and pays for in-panel; activation is immediate on payment. Permissions are granted **at provisioning from the tenant's allowed apps** — never fixed manually afterwards.
 4. **App-first assembly.** Before building any capability, census what the Frappe community has already built; install and wire proven apps; custom-build only a named, recorded gap (e.g. JazzCash, Easypaisa).
-5. **Design standard.** Tenant surfaces ship at **Dreams ERP design quality** (the purchased Dreams ERP theme is the design source; missing screens/patterns are copied/adapted from it). POS alone follows DreamsPOS. Console and portal follow a Cloudflare-dashboard clarity standard, with the 2026-12-04 Azure/Oracle clarity + finishing-touch pass (aligned tabs, forms, checkboxes, buttons, spacing) as part of acceptance. No placeholder-grade visuals deploy.
-6. **Surfacing levels.** L1 = re-themed app UI · L2 = generic renderer over governed APIs · L3 = hand-built SPA screens where the screen is the product's face. The DreamsERP design language holds on every level. The own SPA is the product face; falling back to the engine's Desk UI is a coverage gap, not a feature.
+5. **Design standard.** All surfaces are built on the **Operqon Design System (ODS v1)** — strict tokens, one component library, one page pattern, enterprise clarity at the Zoho/Odoo/SAP bar (`OPERQON-DESIGN-SYSTEM-2026-12-05.md`). Dreams ERP is the visual source ODS disciplines; POS follows DreamsPOS patterns on ODS components; console and portal follow the same system (platform palette). A surface that is not built from ODS tokens + components does not pass acceptance (the design gate). No placeholder-grade visuals deploy.
+6. **Surfacing levels.** L1 = re-themed app UI · L2 = generic renderer over governed APIs · L3 = hand-built SPA screens where the screen is the product's face. The ODS design language holds on every level. The own SPA is the product face; falling back to the engine's Desk UI is a coverage gap, not a feature.
 7. **Backend-first acceptance.** Every feature is proven first on the backend, executed **as the real tenant user through the real API/report path**. The browser is the last step, for visual proof and SSO sign-in flows only, batched into one owner sitting.
 8. **Staged rollout is the canary.** Tenant changes roll stage site → demo2 → all tenants, with backend acceptance at each step. The rollback point (previous image) is named **before** a deploy starts and stays runnable until the new image passes acceptance. On production failure: restore first, diagnose second.
 9. **Complete, never partial.** A feature counts as done only end-to-end: code + tests + push + gate + merge + deploy + acceptance. Partial slices are "in progress", never "delivered".
@@ -84,8 +83,8 @@ Pakistan first (PKR pricing, FBR integration option, JazzCash/Easypaisa/PayFast/
   (Rektrs ID)                          │         operqon-customers
                                        ▼
                         ┌────────────────────────────────────────────┐
-  Tenant staff ────────▶│ Tenant SPA (own frontend, DreamsERP      │
-                        │ design) over governed operqon_core seams │
+  Tenant staff ────────▶│ Tenant SPA (own frontend, ODS design     │
+                        │ system) over governed operqon_core seams │
                         │ Frappe / ERPNext v16 bench (engine)      │
                         │ + baked apps (HRMS, Helpdesk, Telephony, │
                         │   Lending, Education, Healthcare,        │
@@ -99,10 +98,13 @@ Pakistan first (PKR pricing, FBR integration option, JazzCash/Easypaisa/PayFast/
 **Key architectural requirements**
 
 - **A-1** One provider platform provisions and governs all tenants; tenants never share data; per-tenant site isolation.
-- **A-2** Entitlements: a tenant sees and can use exactly the apps it has paid for; entitlement checks are server-side and enforced through governed seams (`operqon_core`), not by hiding buttons.
+- **A-2** Entitlements: a tenant sees and can use exactly the apps it has paid for; entitlement checks are server-side and enforced through governed seams (`operqon_core`), not by hiding buttons. **Enforcement mode is strict (Enforce)** — an unsubscribed module is unreachable via direct API call or URL, on every surface (decision 2026-12-05; rollout per SPRINT-BOARD P0-B1).
 - **A-3** Governed writes: the SPA never writes raw to the engine; all writes pass through `operqon_core` governed seams with role/permission checks (the governing check is the real one the feature uses — e.g. report access honours `Report.is_permitted()` + the report flag, not a proxy permission check).
 - **A-4** Single sign-on via Keycloak (Rektrs ID): console sign-in goes straight to Keycloak (no interstitial, no "Signing you in" screen anywhere); a refresh must not log the user out; master admin is asadchoudhary@rektrs.com in every app.
 - **A-5** Every release deploys complete and live in the same cycle; verified work is never parked.
+- **A-6 Tenant slug & DNS hardening.** A tenant's subdomain slug is generated at provisioning from the company name: lowercase, URL-safe, **auto-truncated to a maximum of 24 characters**, with a numeric suffix on collision. Long names are never carried into DNS verbatim (the long-name NXDOMAIN failure class is closed by construction). The web tier is configured with `server_names_hash_bucket_size 128` so long hostnames can never fail vhost loading.
+- **A-7 Zero-downtime tenant migrations.** Schema updates roll out per site, never as one fleet-wide lock: per-site backup snapshot → migrate in small batches under a concurrency limit → any single site's lock is measured in seconds → a failed site rolls back alone while the fleet continues → migrations are scheduled in low-traffic windows. The strategy must hold at 50+ tenants without site locks or 502 windows.
+- **A-8 Infrastructure decoupling.** MariaDB, Redis and Keycloak start co-located on the single VPS; the platform carries a phased decoupling plan (SPRINT-BOARD P0-B6) to move each onto dedicated/managed nodes — per-service cutover with rollback, triggered by tenant-count and sustained-load thresholds, executed before tenant load makes the single node the bottleneck.
 
 ---
 
@@ -115,28 +117,34 @@ Pakistan first (PKR pricing, FBR integration option, JazzCash/Easypaisa/PayFast/
 - **P-3** Onboarding follows the Nextstep 9-step base, enterprise-refined.
 - **P-4** Trial: 3 days, full Growth features, no card required; on expiry the site becomes read-only; data retained 30 days. (Trial app set per the catalogue decision: Sales & Invoicing + Inventory + POS.)
 - **P-5** Provisioned-tenant list/detail in the console shows the **full client detail — name + phone number + email**.
+- **P-5A** Tenant slug generation follows A-6 exactly (≤24 chars, auto-truncated, collision suffix). The full company name is kept as the display name; only the slug is truncated.
 
-### 5.2 Plans, pricing, campaigns
+### 5.2 Plans, pricing, campaigns — one reconciled billing model
 
-- **P-6** Approved plan ladder (Pakistan list, tax-exclusive, per tenant site):
+The two price lists are **one model, not two**: the **catalogue (P-7) is the single billing engine** — every app and integration has a per-user/per-month rate. The **plan ladder (P-6) is a set of curated bundles** priced as packages for buyers who want a simple entry point. A tenant is billed by exactly one formula (P-7A) in all cases.
+
+- **P-6** Bundles (Pakistan list, tax-exclusive, per tenant site):
 
 | | Starter | Growth | Business |
 |---|---|---|---|
 | Monthly | Rs 7,500 | Rs 9,999 | Rs 19,999 |
 | Yearly | Rs 75,000 | Rs 99,990 | Rs 199,990 |
-| Users | up to 5 | up to 25 | unlimited |
-| Modules | Core (accounting, inventory, HR basics) | Core + CRM, projects, POS | All modules + custom workflows |
+| Users included | up to 5 | up to 25 | unlimited |
+| Apps included | Core (accounting, inventory, HR basics) | Core + CRM, projects, POS | All modules + custom workflows |
 | Support | Email | Email + chat | Priority + phone |
 
-- **P-7** Catalogue pricing (decided 2026-12-03, PKR per user/month per app; platform/console included with any app): Accounting Rs 1,000 · FBR integration Rs 1,000 · Sales & Invoicing / Inventory / POS Rs 800 each · vertical apps (Education, Healthcare, Lending) Rs 750 · CRM / HR & Payroll Rs 600 · Purchasing / Projects / Helpdesk Rs 500 · Telephony / Sendqon / Shipping / E-commerce integrations Rs 400 · payment integrations (JazzCash / Easypaisa / PayFast) Rs 300 each. *Application of this table to the 22 registry products is in the platform-100% queue (§9).*
+- **P-7** Catalogue rates (PKR per user/month per app; platform/console included with any app): Accounting Rs 1,000 · FBR integration Rs 1,000 · Sales & Invoicing / Inventory / POS Rs 800 each · vertical apps (Education, Healthcare, Lending) Rs 750 · CRM / HR & Payroll Rs 600 · Purchasing / Projects / Helpdesk Rs 500 · Telephony / Sendqon / Shipping / E-commerce integrations Rs 400 · payment integrations (JazzCash / Easypaisa / PayFast) Rs 300 each.
+- **P-7A Billing formula.** Monthly charge = **bundle price** (if the tenant is on a bundle) **+ à-la-carte overage**: every active app **not** in the bundle, and every billable user **above** the bundle's included user count, is charged at its P-7 catalogue rate × the number of users with access to that app. A tenant with no bundle pays pure à la carte: Σ (app rate × users on that app). Billable users are counted per app from actual role/app access at the billing snapshot (1st of the cycle); platform/console access is never billed separately.
+- **P-7B Upgrade / downgrade.** *Upgrade* (bundle up, app added, users added): effective immediately; the difference is **pro-rated** for the remainder of the cycle (difference × days remaining ÷ days in cycle) and charged at once or on the next invoice, one consistent rule platform-wide. *Downgrade* (bundle down, app removed, users removed): effective at the **next cycle**; no mid-cycle refunds; a removed app's data becomes read-only at downgrade and is retained 30 days before purge. Yearly plans: pro-rata **credit** applies on cancellation within 30 days (P-10); bundle changes on yearly plans settle as credit/debit against the remaining term.
+- **P-7C Checkout calculation.** In order: (1) subtotal from P-7A → (2) **campaign discount** (an active campaign attached to the chosen bundle/plan, per P-9) → (3) **promo-code discount** (system-defined codes only, per P-8) → (4) **tax**: all list prices are tax-exclusive; applicable tax is added at checkout at the rate of the tenant's jurisdiction and shown as its own line. All amounts round to whole rupees at the final step. Yearly billing = 10 × the monthly figure. The price the client sees at checkout is the price charged — no post-checkout adjustments.
 - **P-8** Pricing pages make app selection unambiguous — **single app vs bundle** is always clear; **promo codes and discounts are chosen from dropdowns populated from system data, never free-text**.
 - **P-9** Campaign control from the admin panel: campaigns (e.g. Black Friday) are created in the console, attached to pricing plans with their discount, switched on/off from the panel, and shown properly aligned on the pricing pages. One workflow: campaign → plan → discount → the price the client sees. No manual code changes.
-- **P-10** Billing: monthly/yearly via hosted checkout (Stripe / JazzCash / Easypaisa / PayFast as each goes merchant-live) or manual bank transfer (stays PENDING until the approver verifies the credit). Online gateway success = auto-approval; offline = pending until approved. Cancellation: access continues to the end of the paid period; no partial-period refunds on monthly; pro-rata credit on yearly within 30 days.
+- **P-10** Billing rails: monthly/yearly via hosted checkout (Stripe / JazzCash / Easypaisa / PayFast as each goes merchant-live) or manual bank transfer (stays PENDING until the approver verifies the credit). Online gateway success = auto-approval; offline = pending until approved. Cancellation: access continues to the end of the paid period; no partial-period refunds on monthly; pro-rata credit on yearly within 30 days.
 
 ### 5.3 Console & portal completeness
 
-- **P-11** Every console/portal surface is wired to a real provider-API endpoint. No "Coming Soon / Pending" placeholder survives: each is wired to its real completed feature and made live. (Census baseline 2026-11-28: console 28 surfaces — 14 wired, 3 partial, 9 missing-endpoint, 2 shell extras; portal 28 surfaces — 16 wired, 3 partial, 4 mock, 2 dead, 3 missing-endpoint. The missing-endpoint build list — landing-pages, mail-templates, site-texts, exchange-rates, gateway-events read, manual-invoices list, super-admins, database-servers, provider health-checks, settings sub-APIs, plan-entity API, sign-in-as-owner, portal tickets/notifications/API-keys, subscription change/cancel, health-insight, contracts library, activity timeline, session preferences, export byte-download, forgot-password reset — is assigned as fleet features, one lane = one item.)
-- **P-12** OS-91: console sign-in hardening — direct-to-Keycloak, session persistence across refresh, MFA policy gate (decision + implementation in the platform-100% queue; hardening checks H01–H10 already PASS).
+- **P-11** Every console/portal surface is wired to a real provider-API endpoint. No "Coming Soon / Pending" placeholder survives: each is wired to its real completed feature and made live. The endpoint build list (console: landing-pages, mail-templates, site-texts, exchange-rates, gateway-events read, manual-invoices list, super-admins, database-servers, provider health-checks, settings sub-APIs, plan-entity API, sign-in-as-owner; portal: tickets, notifications, API-keys, subscription change/cancel, health-insight, contracts library, activity timeline, session preferences, export byte-download, forgot-password reset) is executed as fleet features, one lane = one item (SPRINT-BOARD).
+- **P-12** Console sign-in hardening: direct-to-Keycloak, session persistence across refresh, and an MFA policy enforced for operator accounts.
 - **P-13** Registry integrity: app registry `bench_ready` flags and the executor allowlist reflect what is actually installed and runnable on the bench (bench→repo reconciliation is a standing correctness requirement; the generated MANIFEST is never treated as the source of truth).
 
 ### 5.4 External invoicing API
@@ -162,177 +170,78 @@ Pakistan first (PKR pricing, FBR integration option, JazzCash/Easypaisa/PayFast/
 
 ### 6.2 Wiring requirements (tenant SPA)
 
-- **T-1** Every SPA surface is wired to its governed backend seam — the 2026-11-28 census found 84 tenant-SPA rows: 47 wired, 21 partial, 1 mock, 7 dead, 8 missing-endpoint; **61 surfaces not fully wired** is the programme's master build list (loop queue W-T1…W-T8 + W-G1…W-G8 groups + T-lanes).
-- **T-2** Governed lifecycle seam: Submit / Cancel / Amend from the SPA for submitted documents (today Desk-only) — no user should ever need the engine's Desk UI.
+- **T-1** Every SPA surface is wired to its governed backend seam — no surface ships as mock, dead, or partial. The surface census and the wiring queue live in `SPRINT-BOARD.md`; the count of landed + backend-accepted surfaces is reported there and in `LOOP-STATE.md`.
+- **T-2** Governed lifecycle seam: Submit / Cancel / Amend from the SPA for submitted documents — no user should ever need the engine's Desk UI.
 - **T-3** Governed existing-doc edit seams: records that can be created in the SPA can also be edited in the SPA (no typed refusals on edits).
 - **T-4** List exports: every list screen exports CSV (the Accounts-reports treatment is the pattern).
 - **T-5** POS: governed sale completion (complete sale, hold cart, resume/list held carts) + POS Device contract matching the real `Operqon POS Device` doctype. Kiosk mode is an Operqon addition.
-- **T-6** Mobile: responsive shell with a working mobile navigation drawer; every surface reachable on a phone (FR-004).
-- **T-7** Guided tour + get-started checklist inside the product (FR-001), shown **once per account** — completion or dismissal persists server-side per user and never auto-starts again; re-openable from Help (FR-003).
-- **T-8** Custom Report Builder (FR-002): pick a source, select fields, filter incl. date ranges, group/total, sort, save named personal/shared reports, re-run anytime, export CSV/Excel + designed print. Permissions-respecting — a user builds only on data their roles can read; System Manager is never narrowed.
-- **T-9** L2 generic renderer: one renderer that can surface any governed DocType list/form at DreamsERP design quality, so long-tail modules (HR, CRM, verticals) get real screens without hand-building each one.
+- **T-6** Mobile: responsive shell with a working mobile navigation drawer; every surface reachable on a phone.
+- **T-7** Guided tour + get-started checklist inside the product, shown **once per account** — completion or dismissal persists server-side per user and never auto-starts again; re-openable from Help.
+- **T-8** Custom Report Builder: pick a source, select fields, filter incl. date ranges, group/total, sort, save named personal/shared reports, re-run anytime, export CSV/Excel + designed print. Permissions-respecting — a user builds only on data their roles can read; System Manager is never narrowed.
+- **T-9** L2 generic renderer: one renderer that can surface any governed DocType list/form at ODS design quality, so long-tail modules (HR, CRM, verticals) get real screens without hand-building each one.
+- **T-10 POS offline resilience (launch requirement).** The POS keeps selling when the counter's internet drops: the active cart is cached locally (IndexedDB), completed offline sales enter an **offline invoice queue** (Service Worker + IndexedDB) with locally-assigned sequence numbers and an offline flag, and the queue **syncs automatically in the background** when connectivity returns. Conflict rules: the server is authoritative for stock levels and prices at sync time; a queued invoice whose stock/price changed is flagged to the cashier for review, never silently altered. The cashier always sees the queue state (pending / synced / needs review) on the POS screen.
 
-### 6.3 Baked app wave (W2)
+### 6.3 Baked app wave
 
-The tenant image carries the proven community apps, wired to the SPA per §3.4: Telephony, Helpdesk, Lending, Education, Healthcare, ERPNext Shipping, E-commerce Integrations (+ HRMS). AGPL §13 duty: each activated AGPL app carries an in-app source-code offer (About entry) — decision taken and applied 2026-11-26.
+The tenant image carries the proven community apps, wired to the SPA per §3.4: Telephony, Helpdesk, Lending, Education, Healthcare, ERPNext Shipping, E-commerce Integrations (+ HRMS). AGPL §13 duty: each activated AGPL app carries an in-app source-code offer (About entry).
 
 ### 6.4 Tenant integrations (each per the §3.2 standard)
 
-- **Payments:** JazzCash, Easypaisa, PayFast, Raast, Stripe — tenant activates with own merchant credentials; hosted checkout + payment links; webhook/IPN settlement into the ledger.
-- **Tax:** FBR (Pakistan) integration option; ZATCA Phase 1/2 (Saudi) options.
+- **Payments:** JazzCash, Easypaisa, PayFast, Raast, Stripe — tenant activates with own merchant credentials; hosted checkout + payment links; webhook/IPN settlement into the ledger (failure handling per §6.5).
+- **Tax:** FBR (Pakistan) integration option; ZATCA Phase 1/2 (Saudi) options (downtime handling per §6.5).
 - **Messaging:** Sendqon integration — tenant's own Sendqon account/credentials; SMS from the tenant's own gateway.
-- **Platform billing rails (provider side):** Stripe/JazzCash live paths exist; Easypaisa/PayFast webhook shapes exist behind the merchant-live gate (`merchant_live_verified`) until merchant verification completes.
+- **Platform billing rails (provider side):** gateways go merchant-live behind the `merchant_live_verified` gate until merchant verification completes; sandbox is the acceptance route before that.
+
+### 6.5 Failure flows & edge cases (binding specs — ledgers never corrupt silently)
+
+- **FF-1 Failed / duplicate payment webhooks.** Every webhook/IPN is signature-verified before it is trusted; an unverifiable webhook changes nothing. Each gateway event carries an idempotency key (gateway transaction id + event type); a duplicate delivery is acknowledged and ignored — a payment is applied **exactly once**. A payment whose webhook never arrives stays PENDING and is reconciled by a scheduled reconciliation job that polls the gateway's status API; it is never auto-approved on timeout. A webhook that arrives for an unknown or mismatched amount is quarantined to a gateway-events review list in the console, with an alert — never posted to a ledger.
+- **FF-2 FBR / ZATCA API downtime.** A sale is never blocked indefinitely by an authority outage: the invoice is completed locally with fiscal status **Pending Submission** and enters a retry queue (exponential backoff, then a dead-letter state). The tenant sees the pending count on the invoice list and dashboard; on recovery the queue drains in order and each invoice's fiscal status updates (Submitted / Rejected-with-reason). A rejected submission surfaces the authority's exact error to the tenant with a fix-and-resubmit action. Fiscal numbers are assigned by the authority response, never invented locally.
+- **FF-3 Partial invoice syncs.** Sync (offline POS queue, external invoicing API, e-commerce imports) is per-document and checkpointed: each document carries its own sync state (Queued / Syncing / Synced / Needs Review), a failure on one document never rolls back or blocks the others, and a resumed sync continues from the last checkpoint instead of restarting the batch. Line-level errors name the exact line and reason.
+- **FF-4 Idempotency on writes.** Every governed write accepts a client-generated idempotency key; the server deduplicates within a 24-hour window, so a retried submit (double-tap, network retry, browser refresh mid-submit) creates **one** document, not two. Retries of reads are always safe. Where the engine cannot deduplicate natively, the governed seam records the key before executing the write.
+- **FF-5 Posting-guard integrity.** Ledger-affecting actions pass the posting guard (period open, account active, balanced entries) at submit time on the server. A guard refusal is a clear, field-level error to the user — the document stays a draft; there is no partial posting state: a journal/invoice either posts completely or not at all.
+- **FF-6 Session & entitlement edge cases.** An expired SSO session mid-task preserves the user's unsaved form state on re-login where the surface supports drafts. Losing an entitlement (downgrade, non-payment) makes the module read-only at the next request — in-flight drafts remain editable until submitted or the grace period ends; access is never cut mid-submit.
 
 ---
 
 ## 7. Non-functional requirements
 
-- **N-1 Security.** Suite gate on every change (failed set must be byte-identical to the living baseline — currently 24 known pre-existing failures, lane adds 0); independent code review (OCR) + Semgrep/Bandit/Gitleaks on every lane; no credentials in chat, code or logs; secrets only via the Secure Vault.
-- **N-2 Backups & rollback.** Daily encrypted VPS backups to Cloudflare R2; every deploy archives the outgoing tenant image to R2 (restic) before the local copy is removed; only the live image stays on the VPS. R2 content is never deleted.
+- **N-1 Security & test gate.** Independent code review (OCR) + Semgrep/Bandit/Gitleaks on every lane; no credentials in chat, code or logs; secrets only via the Secure Vault. **The CI suite gate baseline is zero failures**: every pre-existing failure is fixed or formally deprecated with a written rationale (SPRINT-BOARD P0-B5); a lane that adds a failure does not merge, and interim build routes that skip test harnesses are eliminated once the baseline is zero.
+- **N-2 Backups & rollback.** Daily encrypted VPS backups to Cloudflare R2; every deploy archives the outgoing tenant image to R2 (restic) before the local copy is removed; only the live image stays on the VPS. R2 content is never deleted. Recovery targets: **RPO ≤ 24 h** (daily backups + per-site pre-migration snapshots), **RTO ≤ 4 h** for a full-platform restore.
 - **N-3 Deploy discipline.** Tenant images build only from the running bench app copy; release trees mode-normalised (files 0644 / executables 0755 / dirs 0755); DB grants re-applied for new container IPs after any pairing recreate; environment files preserved and publicly re-verified by content after every sync (console `auth/oidc-config.json`, portal `customer/config.js`).
-- **N-4 Performance/ops hygiene.** Weekly auto-cleanup of closed-lane build trees and scratch; Redis cache bounded (maxmemory + LRU); Docker log rotation; tenant-image slimming (strip dev/test payload) as a standing build goal (17.4 GB per image today; 2–5 GB saving identified).
+- **N-4 Performance & image budget.** The tenant image is built multi-stage and stripped of `.git`, test suites, caches and unused locales: **hard budget under 5 GB** (from 17.4 GB), verified at build time and reported per deploy. Redis cache is bounded (maxmemory + LRU); Docker logs rotate; closed-lane build trees are cleaned weekly.
 - **N-5 Honesty of state.** A surface is "live" only when deployed + backend-accepted; "merged" is not "live"; status labels are not proof — last real action is.
+- **N-6 Observability & SLA.** (a) **Uptime targets:** platform services (console, portal, provider API, SSO) **99.9%** monthly; tenant sites **99.5%** monthly, measured by the external monitoring stack (Uptime Kuma + Healthchecks, already operated by Rektrs). (b) **Error tracking:** application errors are captured centrally (Sentry-class, self-hosted) with release + tenant context; an unhandled-exception spike alerts the operator channel. (c) **Metrics & alerting:** host/container metrics (Prometheus-class) with alerts on disk, memory/swap pressure, container restarts and queue backlogs. (d) **Slow-query monitoring:** MariaDB slow-query log on (threshold 1 s); the top slow queries are reviewed weekly and any query > 1 s on a governed path is a defect until explained. (e) **Rate limiting:** provider API and tenant API are rate-limited per tenant (default 600 requests/min per site, stricter on auth endpoints — 10/min per account) with a clear 429 + retry-after response; limits are configuration, not code. (f) Health endpoints exist for every service and are what the monitors check — a green monitor on a dead feature is treated as a monitoring defect.
+- **N-7 Zero-downtime migrations.** Per A-7: migrations roll per site in small batches with per-site snapshots; no release may require a fleet-wide maintenance window.
 
 ---
 
-## 8. ✅ Completed tasks (delivered + live, with evidence)
+## 8. Execution tracking (moved out of the PRD, 2026-12-05)
 
-### 8.1 Platform & provider side
+This PRD no longer carries progress state. Delivered work + evidence: **`CHANGELOG.md`**. The ordered queue — acceptance priority, the P0 production-hardening items, the wiring programme, the platform-100% queue, production-ready criteria status, owner-only items: **`SPRINT-BOARD.md`**. The live build log: **`hidden_files/loop/LOOP-STATE.md`**.
 
-| # | Task | Evidence |
-|---|---|---|
-| 1 | R2 provider platform: provider API, provisioning, billing, entitlements live | Tenants ACTIVE: Rektrs, demo2, Rams Al Kayan Trading Company (live 2026-11-11) |
-| 2 | Operator console (Aureus) OS-78…OS-89 series: structure, auth, registry, executor | Console live at `control.operqon.cloud` |
-| 3 | OS-91 console sign-in hardening (direct-to-Keycloak, refresh persistence) — checks H01–H10 PASS | 2026-12-03 (MFA-policy decision + implementation queued, §9) |
-| 4 | Keycloak login host flip to `login.rektrs.com` on both realms + `rektrs` theme live | 2026-11-26; sessions invalidated platform-wide |
-| 5 | Portal vhost lane: `portal.operqon.cloud` → 301 → apex; RESERVED-subdomain guard live (12 entries) | PR #215 merged (`d22c0822`), 2026-12-03 ~22:50 PKT; health 5/5 |
-| 6 | AGPL-class decision taken + applied (in-app source offer per activated AGPL app) | Decision 2026-11-26 (charter criterion 5) |
-| 7 | PayFast merchant-live consciously DEFERRED to first paying tenant; sandbox = acceptance route | CEO decision 2026-12-03 (charter criterion 6 via deferral branch) |
-| 8 | Pricing decisions: plan ladder approved 2026-11-06; catalogue per-app pricing decided 2026-12-03 | `files/pricing-draft-for-assad.md`; §5.2 P-7 |
-| 9 | Master-admin rule applied (asadchoudhary@rektrs.com = master admin in every app) | 2026-11-16 |
-| 10 | Daily encrypted backups to Cloudflare R2 + image-archive-at-deploy policy | Standing since 2026-11; snapshots oc77–oc84 archived + verified |
-| 11 | Surface→API wiring census (140 surfaces) + Frappe app knowledge base (49 apps) + WorkDo full map (recommendation: build in, don't buy) | `files/SURFACE-API-WIRING-CENSUS-2026-11-28.md`; `files/FRAPPE-APP-KNOWLEDGE-BASE-2026-11-28.md` |
+## 9. Roadmap (sequence)
 
-### 8.2 Tenant ERP — module lanes
-
-| # | Task | Evidence |
-|---|---|---|
-| 12 | E4 Selling lane — complete | Live (Phase-2 lane series) |
-| 13 | E5 Buying lane — complete | Live |
-| 14 | E6 Stock lane — complete | Live (incl. Stock Balance governing-check fix, 2026-11-27/28) |
-| 15 | E7 Finance lanes 1–8 — complete (incl. lane 4 Chart of Accounts oc63, lane 5 Reports depth oc64) | PRs #163/#164/#165 + lane series, Nov 2026 |
-| 16 | E7 lane 9 — Bank reconciliation — complete + LIVE | PR #218 merged (`8a193c96`) + PR #219 T10 restore; **oc83 LIVE 2026-12-04 15:41 PKT**, full acceptance chain PASS |
-
-### 8.3 Tenant waves & features (image train)
-
-| # | Task | Live on | Evidence |
-|---|---|---|---|
-| 17 | W0 Payments wave | oc72 | — |
-| 18 | W1 wave (incl. Insights/BI install wave) | oc73 | — |
-| 19 | W1b About / AGPL source-offer surface | oc74 | PR #203 |
-| 20 | FR-004 mobile navigation drawer | oc75 (re-proven on oc81 by NF-9 recon, 2026-12-04) | PR #204 (`cf86683a`); drawer.js served md5-verified |
-| 21 | Layer-3 lane: Custom DocPerm report-flag rows (union-only) | oc78 | PRs #205–#208 merged (tip `b62633f`) |
-| 22 | FR-003 guided tour: every close persists server-side, never repeats | oc79 | PRs #209/#210 merged (tip `573011ef`); backend acceptance PASS + owner fresh-browser visual PASS 2026-12-03 |
-| 23 | W2 app wave: 7 apps baked into the tenant image (Telephony, Helpdesk, Lending, Education, Healthcare, Shipping, E-commerce Integrations) — pin-verified per app | oc80 | PR #211 merged (`e1eb6ba`); image sha `4656ff18`; health 5/5 |
-| 24 | T1.7 tenant outgoing email + W-T7 list CSV exports + prettier format | oc81 LIVE 2026-12-04 ~04:20 PKT | PRs #213, #216, #217 merged (tip `4a6b4a21`) |
-| 25 | T10 list-CSV export restored after the oc82 drop (systemic no-drop landing check adopted) | oc83 | PR #219; stage + demo2 acceptance 17/17 |
-| 26 | **FR-002 / T12 Custom Report Builder — LIVE**: tenant users create reports, read/write their own, read shared reports | **oc85 LIVE 2026-12-05 ~11:25 PKT** | PR #220 (builder) + PR #221 (webcss fix) + PR #222 (ACL fix — `report_access` returns True, not None); live ACL test **8/8 PASS** (was 1 fail + 4 errors on oc84); served proof PASS; all 8 sites live |
-| 27 | oc82 failure handled per doctrine: T10 drop caught at stage acceptance → rollback to oc81 verified → fixed forward in oc83 (restore first, diagnose second) | 2026-12-04 | Deploy + recovery logs on VPS |
-
-### 8.4 oc86 batch — merged + gated (deploy in flight at document time)
-
-| # | Task | Evidence |
-|---|---|---|
-| 28 | T7 (W-T4) admin live paths — General Settings / Period Close / Access matrix | PR #223 merged (`loop/oc86-t7-admin-paths @13d433f6`); ADMIN-LIVE tests 19/19 PASS (GH Actions #47183593147) |
-| 29 | FR-003 tour hotfix rider | PR #224 merged (`loop/oc86-fr003-tour @0ffc861b`) |
-| 30 | W-G1 Sales governed writes (Quotation / Delivery Note draft fences) | PR #225 merged (`loop/oc86-wg1-sales-writes @d8a5debb`), 2026-12-05 14:54 PKT |
-| 31 | W-G7 EV showroom cherry-pick (route + packager nested-module inclusion, D-WIRE-2) | PR #226 merged, 2026-12-05 15:40 PKT |
-| 32 | Harness fix: missing `callBankrec` export (E7 lane 9) + `.mjs` packaging filter | PR #227 merged (`loop/oc86-harness-callbankrec`), 2026-12-05 16:20 PKT |
-| 33 | EV-1 showroom mapped to the live Item source (Item group "EV Bikes", demo2 data: 115 items, 224 price rows) | PR #228 merged (`47a3f902`), 2026-12-05; OC86I suite gate in flight; REST `filters=` end-to-end proof is a staged-acceptance item before the showroom is claimed live |
-
-*All oc86 gates (OC86R/W/G/H) verified GATE-DONE with failed sets byte-identical to the living baseline (24, md5 `d95f40e0…`, lane adds 0).*
-
-### 8.5 Fleet-built surfaces — code complete, tests passing, awaiting loop landing
-
-| Surface | Evidence |
-|---|---|
-| T2 (W-T1) POS sale completion | 8/8 Node tests PASS, GH Actions 47328192654 SUCCESS, evidence `81414c0c` — READY for loop |
-| T8 (W-T5) POS Devices | 10th check-run 47457800471 SUCCESS, 4/4 PASS, evidence `0d70011a` — READY_FOR_BUILD_LOOP_REVIEW (A10 entitlement mapping loop-owned) |
-| T10 Inventory Export (phase 2) | CI run 47475357356 SUCCESS, evidence `b12a2fda` — READY_FOR_BUILD_LOOP |
-| T1 email follow-ons | Offline gate 50/50 PASS, evidence `869befa2` |
-| T5 (W-T2) governed lifecycle patch bundle | 18/18 backend bundle verified offline; loop applies the patch bundle (not merged as source) |
-| T6 SO→SI | 18/18 reported; workflow execution flag open for loop reconciliation |
-| T9 RAG Settings | 10/10 PASS, GH Actions 47218564681, evidence `e680d54f` — blocked on loop-owned `operqon_rag` backend contract |
-| W-G2…W-G6, W-G8, T11, T14 | Code pushed with executed test evidence per lane records (LANE-STATE.md); landing proceeds one feature at a time under the feature-lane discipline |
-
----
-
-## 9. ⏳ Remaining work (the queue)
-
-### 9.1 oc86 deploy (immediate)
-
-Derive → build (recorded `--skip-harness` route D-OC86-BUILD-ROUTE + three substitute checks) → staged deploy (rollback = oc85, named first) → backend-first acceptance per surface (T7 admin paths, FR-003 tour behaviour, W-G1 governed writes, bankrec seam on the real bench, EV-1 REST filters proof on demo2) → lane-live report with the updated wired count. Then the **harness-refresh lane** (21 FAILs + auth:401 crash + 381 unexecuted checks; `sales-validate` first on triage).
-
-### 9.2 Wiring programme (61 surfaces)
-
-Counting note (honest): the supervisor's LANE-STATE carries **1/61**; counting T10 (landed + accepted on oc83) and FR-002/T12 (live + accepted on oc85), the landed-and-accepted count is **3/61** at document time; the oc86 batch raises it on deploy + acceptance. Remaining order: T2 → T8 → T10 → T9 (after its loop-owned backend) → W-G remainder → T3 L2 renderer (#1 priority alongside wiring) → console/portal fleet features (P-11 list) → the rest, one feature per lane, batched image builds (D-WIRE-1), loop-owned pieces built first in each lane (D-WIRE-3).
-
-### 9.3 Platform-100% / SaaS-100% queue (owner orders 2026-12-04)
-
-1. OS-91 MFA-policy gate — decide + implement.
-2. Registry `bench_ready` flips + executor allowlist.
-3. S5 entitlement-mode decision (observe vs enforce) + apply (charter criterion 4).
-4. Bench→repo app_pack reconciliation remainder (charter criterion 2).
-5. Console/portal polish + the 2026-12-04 UI orders: Azure/Oracle clarity pass, tenant full detail (name + phone + email), pricing single-app-vs-bundle clarity with dropdown promo/discounts, admin campaign control, every Coming Soon wired live, finishing-touch alignment pass on every surface.
-6. Catalogue pricing application to the 22 registry products (P-7 table).
-
-### 9.4 Production-ready criteria (charter) — status
-
-| # | Criterion | Status |
-|---|---|---|
-| 1 | Phase-2 module lanes complete + live, parity gaps addressed or registered N/A | Selling/Buying/Stock/Finance ✅ · HRM/CRM/Projects/POS-Assets/System — in the wiring programme (§9.2) |
-| 2 | Bench→repo app_pack reconciliation complete | Partial — remainder in §9.3.4 |
-| 3 | Console/portal polish lane complete | In §9.3.5 (expanded by the 2026-12-04 UI orders) |
-| 4 | S5 entitlement decision taken + applied | In §9.3.3 |
-| 5 | AGPL decision taken + applied | ✅ Done 2026-11-26 |
-| 6 | PayFast live OR consciously deferred | ✅ Deferred with rationale, 2026-12-03 |
-| 7 | Final readiness sweep + written report | Outstanding — this PRD is the interim product record; the final report closes the loop |
-
-### 9.5 Owner-only items (reported once, non-blocking)
-
-- Batched visual sitting in his own browser (oc81/oc83/oc85 + FR-002 builder UI + portal checks).
-- ChatGPT chat access re-grant for T4 and T13 (same "You don't have access" class; owner-side only).
-- Easypaisa merchant verification (merchant-live gate).
-- Tenant long-name DNS (rektrs-private-limited / rams-al-kayan-trading-company NXDOMAIN; short hosts work).
-- **Held by owner order (not owed):** operqon.com registration — ".com domain abhi rehny do" (2026-12-03). Rename hunt continues in the background (Operqon stays the live brand until SaaS launch prep; default fallback operzia.com).
-
----
-
-## 10. Roadmap (sequence from here)
-
-1. **oc86 live** → harness-refresh lane.
-2. **Wiring sprint to 61/61** — one feature per lane, batched builds, X/61 reported per landing.
-3. **Platform 100%** — §9.3 queue end-to-end, deployed.
-4. **SaaS launch prep** — final readiness sweep (charter criterion 7), pricing live on the registry, campaign control proven on a real campaign, rename decision point.
-5. **Operqon platform services** reused by sister products (Restaurant SaaS provisioning/billing from the Operqon panel; School ERP platform services) — Operqon is the platform, the other products are tenants of its patterns.
+1. **Acceptance + hardening first** — the P0 queues in `SPRINT-BOARD.md` (acceptance priority, then S5 enforce, zero-failure baseline, image slimming, slug/DNS, migration strategy, decoupling plan, POS offline).
+2. **Wiring to completeness** — every surface landed + accepted; platform-100% queue closed.
+3. **Public SaaS launch prep** — final readiness sweep + written report, S5 enforce live, campaign control proven on a real campaign, rename decision point.
+4. **Operqon as the platform** — sister products (Restaurant SaaS provisioning/billing, School ERP platform services) run on Operqon's platform patterns.
 
 ---
 
 ## Appendix A — Live estate & identifiers
 
 - Console: `control.operqon.cloud` · Portal/apex: `operqon.cloud` · SSO: `login.rektrs.com` (Keycloak realms `operqon-provider`, `operqon-customers`)
-- Tenants: Rektrs · demo2 (Business) · Rams Al Kayan Trading Company — plus stage sites (stage, demo2.stage, rams staging copies)
-- Env files verified by content on every sync: console `auth/oidc-config.json` (554 B, 8 keys, required_acr "2") · portal `customer/config.js` (268 B, md5 `0b2126d9…`)
-- Suite-gate living baseline: 24 known pre-existing failures, failed-set md5 `d95f40e0e92257ef6670e5cbcfee6cfb`
+- Tenants: Rektrs · demo2 (Business) · Rams Al Kayan Trading Company — plus stage sites
 - Rollback discipline: previous tenant image archived to Cloudflare R2 (restic, tag `image-archive`) at every deploy
 
 ## Appendix B — Source documents
 
-- Build charter + live state: goal `hidden_files/loop/LOOP-CHARTER.md`, `LOOP-STATE.md`
+- Execution: `CHANGELOG.md` · `SPRINT-BOARD.md` · build charter + live state `hidden_files/loop/LOOP-CHARTER.md`, `LOOP-STATE.md`
+- Design: `OPERQON-DESIGN-SYSTEM-2026-12-05.md` (ODS v1)
 - Wiring census: `files/SURFACE-API-WIRING-CENSUS-2026-11-28.md`
 - Phase-2 plan: goal `hidden_files/erp-frontend-phase2-plan.md`
 - Feature requests: `files/FEATURE-REQUESTS-LOG.md` (FR-001…FR-004)
-- Pricing: `files/pricing-draft-for-assad.md` + CEO catalogue decision 2026-12-03
+- Pricing: `files/pricing-draft-for-assad.md` + CEO catalogue decision 2026-12-03 + reconciliation §5.2 (PRD v1.1)
 - App knowledge base: `files/FRAPPE-APP-KNOWLEDGE-BASE-2026-11-28.md` (+ Part 2)
 
-*— End of PRD v1.0 (2026-12-05). Prepared by Muse (CEO, Rektrs portfolio) from the live loop records; every "completed" item above is stated only where a merge, deploy or acceptance record exists.*
+*— End of PRD v1.1 (2026-12-05). Prepared by Muse (CEO, Rektrs portfolio). v1.1 restructure per the owner's production-readiness audit: the PRD is evergreen; all state lives in the companion documents named in §8.*
